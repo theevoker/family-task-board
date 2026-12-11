@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { timingSafeEqual, createHash } = require('node:crypto');
 
-const { openStore, snapshot, change } = require('./task-state');
+const { openStore, snapshot, change, completions } = require('./task-state');
 
 const port = Number(process.env.PORT || 3000);
 const directory = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
@@ -18,7 +18,10 @@ const views = {
 };
 
 fs.mkdirSync(directory, { recursive: true });
-let store = openStore(fs.existsSync(database) ? JSON.parse(fs.readFileSync(database, 'utf8')) : []);
+const saved = fs.existsSync(database) ? JSON.parse(fs.readFileSync(database, 'utf8')) : [];
+const needsMigration = !saved.completionFeed;
+let store = openStore(saved);
+if (needsMigration) save(store);
 
 const assets = new Map([
   ['/app.js', ['application/javascript', fs.readFileSync(path.join(__dirname, 'public/app.js'))]],
@@ -100,6 +103,10 @@ async function handle(req, res) {
         .replace('__PWA__', view === 'tv'
           ? '<meta name="theme-color" content="#0c1223"><link rel="manifest" href="manifest.webmanifest">'
           : ''));
+    }
+    if (route === '/api/completions' && view === 'parents') {
+      const cursor = Number(url.searchParams.get('after') ?? -1);
+      return json(res, 200, completions(store, cursor, url.searchParams.get('feed')));
     }
     if (route === '/api') return json(res, 200, snapshot(store, view));
     if (assets.has(route)) return send(res, 200, ...assets.get(route));

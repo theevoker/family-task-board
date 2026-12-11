@@ -26,13 +26,17 @@ function snapshot(store, view, now = Date.now()) {
 }
 
 function openStore(raw) {
-  if (!Array.isArray(raw)) return raw;
+  if (!Array.isArray(raw)) {
+    raw.completionFeed ||= { id: randomUUID(), latest: 0, events: [] };
+    return raw;
+  }
   const store = { people: raw, presets: [], cycles: [], scores: {} };
   for (const person of raw) {
     for (const task of person.tasks) {
       if (task.done) record(store, person, task);
     }
   }
+  store.completionFeed = { id: randomUUID(), latest: 0, events: [] };
   return store;
 }
 
@@ -42,6 +46,19 @@ function record(store, person, task) {
   const item = entry.tasks.find(item => item.title === task.title);
   if (item) item.count++;
   else entry.tasks.push({ title: task.title, count: 1 });
+}
+
+function notifyCompletion(store, person, task, now) {
+  const feed = store.completionFeed;
+  feed.events.push({ id: ++feed.latest, name: person.name, title: task.title, completedAt: now });
+  if (feed.events.length > 500) feed.events.shift();
+}
+
+function completions(store, cursor, feedId) {
+  const feed = store.completionFeed;
+  const events = feedId === feed.id && Number.isSafeInteger(cursor) && cursor >= 0
+    ? feed.events.filter(event => event.id > cursor).slice(0, 50) : [];
+  return { feedId: feed.id, latest: feed.latest, events };
 }
 
 function removePerson(store, person) {
@@ -116,13 +133,17 @@ function change(store, view, body, now = Date.now()) {
     }
   } else if (body.action === 'complete' && person) {
     if (task) {
-      if (!task.done) record(store, person, task);
+      if (!task.done) {
+        record(store, person, task);
+        notifyCompletion(store, person, task, now);
+      }
       task.done = true;
       return;
     }
     if (cycle && cycle.participants[cycle.turn] === person.id && cycle.readyAt <= now
         && body.round === cycle.round && (cycle.readyAt === 0 || cycle.acknowledged)) {
       record(store, person, cycle);
+      notifyCompletion(store, person, cycle, now);
       cycle.turn = (cycle.turn + 1) % cycle.participants.length;
       cycle.round++;
       cycle.readyAt = now + cycle.minutes * 60000;
@@ -143,4 +164,4 @@ function clean(value, max) {
 }
 
 const { randomUUID } = require('node:crypto');
-module.exports = { openStore, snapshot, change };
+module.exports = { openStore, snapshot, change, completions };

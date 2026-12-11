@@ -48,3 +48,9 @@ Create reusable task buttons in the parent dashboard. Each button adds one copy 
 For a rotation, select at least two participants in the order in which they should take their turns. The first turn is available immediately. Marking a turn complete starts the waiting period. When it ends, the next turn appears and the open TV dashboard shows an alert. Select the acknowledgment button with the remote to stop the alarm. The updated Fire TV APK allows the sound to start automatically while the dashboard is open. Browser audio settings may prevent automatic sound in Silk or an installed PWA.
 
 The scores view shows overall rankings, a leaderboard for each quick-add title, and a per-person count for every completed task title. Completed rotations count toward the total. Removing a person or a task preserves recorded completions. The first run with existing data counts any tasks still marked as completed.
+
+## Android parent notifications
+
+Update and restart the server before installing the parent APK. Open the APK, sign in to the parent dashboard if prompted, and tap הפעלת התראות. Allow Android notifications when asked. The app checks for completed tasks every 15 seconds using Android's foreground service and shows an ongoing monitoring notification. Monitoring can run while the dashboard is closed. After a phone restart or force stop, open the app again to resume. Android battery management and connectivity can delay delivery. Notifications start with new completions, including completed rotation turns. The parent APK uses the same password as the parent website when configured.
+
+The Fire TV app continues to use its existing API and does not need an update. The parent-only completion feed keeps the latest 500 completions to cover temporary phone disconnects.
