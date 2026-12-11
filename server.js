@@ -23,11 +23,18 @@ const assets = new Map([
   ['/app.js', ['application/javascript', fs.readFileSync(path.join(__dirname, 'public/app.js'))]],
   ['/style.css', ['text/css', fs.readFileSync(path.join(__dirname, 'public/style.css'))]],
 ]);
+const tvAssets = new Map([
+  ['/manifest.webmanifest', ['application/manifest+json', fs.readFileSync(path.join(__dirname, 'public/manifest.webmanifest'))]],
+  ['/sw.js', ['application/javascript', fs.readFileSync(path.join(__dirname, 'public/sw.js'))]],
+  ['/offline.html', ['text/html', fs.readFileSync(path.join(__dirname, 'public/offline.html'))]],
+  ['/icon-192.png', ['image/png', fs.readFileSync(path.join(__dirname, 'public/icon-192.png'))]],
+  ['/icon-512.png', ['image/png', fs.readFileSync(path.join(__dirname, 'public/icon-512.png'))]],
+]);
 const page = fs.readFileSync(path.join(__dirname, 'public/index.html'), 'utf8');
 
 function send(res, status, type, body) {
   res.writeHead(status, {
-    'Content-Type': type + '; charset=utf-8',
+    'Content-Type': type.startsWith('image/') ? type : type + '; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
@@ -83,10 +90,18 @@ async function handle(req, res) {
   }
 
   if (req.method === 'GET') {
+    if (local && url.pathname === '/tv') {
+      res.writeHead(308, { Location: '/tv/' });
+      return res.end();
+    }
+    if (view === 'tv' && tvAssets.has(route)) return send(res, 200, ...tvAssets.get(route));
     if (route === '/') {
       return send(res, 200, 'text/html', page.replaceAll('__VIEW__', view)
         .replaceAll('__API__', local ? '/' + view + '/api' : '/api')
-        .replaceAll('__ASSETS__', local ? '/' + view : ''));
+                .replaceAll('__ASSETS__', local ? '/' + view : '')
+        .replace('__PWA__', view === 'tv'
+          ? '<meta name="theme-color" content="#0c1223"><link rel="manifest" href="manifest.webmanifest">'
+          : ''));
     }
     if (route === '/api') return json(res, 200, people);
     if (assets.has(route)) return send(res, 200, ...assets.get(route));

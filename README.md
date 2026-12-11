@@ -10,14 +10,14 @@ With Node.js 20 or later installed, run this from the repository root. There are
 npm start
 ```
 
-For a local check, open [the parent view](http://localhost:3000/parents) and [the TV view](http://localhost:3000/tv). On the server, use one Node process and run it under your preferred service manager.
+For a local check, open [the parent view](http://localhost:3000/parents) and [the TV view](http://localhost:3000/tv/). On the server, use one Node process and run it under your preferred service manager.
 
 ## Connect the two domains
 
 Point the DNS records for both hostnames to your server. Terminate HTTPS at a reverse proxy and forward both hostnames to the same Node process, preserving the original Host header. For example, with Caddy listening on ports 80 and 443:
 
 ```caddyfile
-parents.gamesbywacht.site, amazontv.gamesbywacht.site {
+parents.gamebywacht.site, amazontv.gamebywacht.site {
     reverse_proxy 127.0.0.1:3000
 }
 ```
@@ -35,3 +35,8 @@ When running behind a proxy on the same machine, set the following environment v
 Passwords are configured independently. A view with no password is accessible to anyone who can reach its address, including its task data and the actions it supports. Keep the parent password separate from the TV password. The TV's name picker selects whose tasks to show. It is shared by everyone with access to the TV view.
 
 Back up `tasks.json` in the data directory. It contains names, tasks, and completion status. Keep it out of GitHub.
+
+
+## Install the TV dashboard
+
+Open https://amazontv.gamebywacht.site on a browser that supports installing web apps and use its install option. The install option depends on the browser and device. The TV dashboard remains usable as a regular website with the remote. The web app requires HTTPS in production. Without a connection, it shows a retry page. Names and tasks are fetched live, and completing a task requires a connection to the server.
