@@ -7,8 +7,8 @@ const port = Number(process.env.PORT || 3000);
 const directory = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const database = path.join(directory, 'tasks.json');
 const hosts = new Map([
-  ['parents.gamesbywacht.site', 'parents'],
-  ['amazontv.gamesbywacht.site', 'tv'],
+  ['parents.gamebywacht.site', 'parents'],
+  ['amazontv.gamebywacht.site', 'tv'],
 ]);
 const views = {
   parents: process.env.PARENTS_PASSWORD,
