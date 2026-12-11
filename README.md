@@ -1,0 +1,37 @@
+# לוח משימות משפחתי
+
+A Hebrew, right-to-left family task board. The parent site creates names and assigns tasks. The TV site lists every name and their remaining tasks. Select a name and press OK on a task to mark it complete. Use the remote's directional buttons to move focus and the on-screen ״חזרה ללוח״ button to return. The TV refreshes every five seconds.
+
+## Run from a GitHub checkout
+
+With Node.js 20 or later installed, run this from the repository root. There are no npm dependencies to install.
+
+```sh
+npm start
+```
+
+For a local check, open [the parent view](http://localhost:3000/parents) and [the TV view](http://localhost:3000/tv). On the server, use one Node process and run it under your preferred service manager.
+
+## Connect the two domains
+
+Point the DNS records for both hostnames to your server. Terminate HTTPS at a reverse proxy and forward both hostnames to the same Node process, preserving the original Host header. For example, with Caddy listening on ports 80 and 443:
+
+```caddyfile
+parents.gamesbywacht.site, amazontv.gamesbywacht.site {
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+When running behind a proxy on the same machine, set the following environment variables in your service manager or shell before starting Node:
+
+| Variable | Value |
+| --- | --- |
+| HOST | `127.0.0.1` |
+| PORT | Defaults to `3000`. Match this in the reverse proxy. |
+| DATA_DIR | Optional absolute path to a persistent, writable directory. Defaults to `data/` inside the checkout. |
+| PARENTS_PASSWORD | Set a strong password for the public parent site. The browser username is `parents`. |
+| TV_PASSWORD | Set a strong password for a private TV board. The browser username is `tv`. |
+
+Passwords are configured independently. A view with no password is accessible to anyone who can reach its address, including its task data and the actions it supports. Keep the parent password separate from the TV password. The TV's name picker selects whose tasks to show. It is shared by everyone with access to the TV view.
+
+Back up `tasks.json` in the data directory. It contains names, tasks, and completion status. Keep it out of GitHub.
