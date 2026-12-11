@@ -2,7 +2,13 @@ const board = document.querySelector('#content');
 const notice = document.querySelector('#notice');
 const endpoint = document.body.dataset.api;
 const tv = document.body.classList.contains('tv');
+let state = { people: [], presets: [], cycles: [], scores: [], alarms: [] };
 let people = [];
+let showScores = false;
+let previousFocus;
+let alarmKey;
+const alarmAudio = tv ? new Audio(endpoint.replace(/api$/, 'alarm.wav')) : null;
+if (alarmAudio) alarmAudio.loop = true;
 let selected = null;
 let writing = false;
 let revision = 0;
@@ -33,11 +39,12 @@ async function write(data, success, focusAfter) {
   writing = true;
   revision += 1;
   try {
-    people = await request({
+    state = await request({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     });
+    people = state.people;
     notice.textContent = success;
     render(focusAfter);
   } catch (error) {
@@ -68,7 +75,14 @@ function renderParents() {
   const add = element('section', undefined, 'panel add-person');
   add.append(addForm('שם חדש', 'הוספת שם', 'new-name', 50,
     name => write({ action: 'person', name }, 'השם נוסף ללוח', 'new-name')));
-  board.append(add);
+  const scoreButton = actionButton(showScores ? 'חזרה לניהול המשימות' : 'ניקוד וטבלאות מובילים',
+    'scores', () => { showScores = !showScores; render('scores'); });
+  board.append(scoreButton);
+  if (showScores) {
+    renderScores();
+    return;
+  }
+  board.append(add, renderPresets(), renderCycles());
   if (!people.length) board.append(element('p', 'כאן יופיעו המשימות אחרי הוספת השם הראשון.', 'empty'));
   const cards = element('div', undefined, 'cards');
   for (const person of people) {
@@ -77,15 +91,25 @@ function renderParents() {
     card.append(element('h2', person.name), element('p', pending + ' משימות פתוחות', 'muted'));
     card.append(addForm('משימה חדשה', 'הוספת משימה', person.id, 150,
       title => write({ action: 'task', title, personId: person.id }, 'המשימה נוספה', person.id)));
+    const shortcuts = element('div', undefined, 'actions');
+    for (const preset of state.presets) {
+      shortcuts.append(actionButton('+ ' + preset.title, person.id + preset.id, () =>
+        write({ action: 'quickTask', presetId: preset.id, personId: person.id }, 'המשימה נוספה', person.id + preset.id)));
+    }
+    if (shortcuts.childElementCount) card.append(shortcuts);
     if (person.tasks.length) {
       const tasks = element('ul', undefined, 'tasks');
       for (const task of person.tasks) {
         const row = element('li', undefined, task.done ? 'done' : '');
         row.append(element('span', task.title), element('small', task.done ? 'הושלמה' : 'פתוחה'));
+        if (!task.rotating) row.append(removeButton('הסרת משימה', 'להסיר את המשימה ״' + task.title + '״?',
+          { action: 'removeTask', taskId: task.id, personId: person.id }));
         tasks.append(row);
       }
       card.append(tasks);
     }
+    card.append(removeButton('הסרת משתתף', 'להסיר את ' + person.name + ' ואת המשימות האישיות שלו או שלה?',
+      { action: 'removePerson', personId: person.id }));
     cards.append(card);
   }
   board.append(cards);
@@ -112,7 +136,7 @@ function renderTV(person) {
       item.onclick = () => {
         const index = remaining.indexOf(task);
         const next = remaining[index + 1] || remaining[index - 1];
-        write({ action: 'complete', personId: person.id, taskId: task.id }, 'המשימה סומנה כבוצעה', next ? next.id : 'back');
+        write({ action: 'complete', personId: person.id, taskId: task.id, round: task.round }, 'המשימה סומנה כבוצעה', next ? next.id : 'back');
       };
       row.append(item);
       list.append(row);
@@ -150,6 +174,19 @@ function render(focusKey) {
   board.replaceChildren();
   if (tv) renderTV(people.find(person => person.id === selected));
   else renderParents();
+  if (tv && state.upcoming?.length) {
+    const timers = element('ul', undefined, 'tv-timers');
+    for (const rotation of state.upcoming) {
+      const item = element('li');
+      const time = element('time');
+      time.dataset.readyAt = rotation.readyAt;
+      item.append(element('span', rotation.title + ' · הבא בתור: ' + rotation.name), time);
+      timers.append(item);
+    }
+    board.append(timers);
+    updateTimers();
+  }
+  if (tv && syncAlarm(currentKey)) return;
   if (tv || currentKey) {
     const controls = Array.from(board.querySelectorAll('[data-key]'));
     const control = controls.find(item => item.dataset.key === currentKey) || (tv && controls[0]);
@@ -159,6 +196,12 @@ function render(focusKey) {
 
 if (tv) {
   document.addEventListener('keydown', event => {
+    if (state.alarms.length) {
+      const stop = board.querySelector('.alarm button');
+      if (event.key === 'Enter' || event.key === ' ' || event.keyCode === 13) stop.click();
+      event.preventDefault();
+      return;
+    }
     const controls = Array.from(board.querySelectorAll('button'));
     const active = controls.indexOf(document.activeElement);
     const step = { ArrowDown: 1, ArrowUp: -1, ArrowLeft: 1, ArrowRight: -1 }[event.key];
@@ -180,8 +223,9 @@ async function refresh() {
     const result = await request();
     if (writing || currentRevision !== revision) return;
     if (!tv && Array.from(board.querySelectorAll('input')).some(input => input.value)) return;
-    if (!writing && (!board.hasChildNodes() || JSON.stringify(people) !== JSON.stringify(result))) {
-      people = result;
+    if (!writing && (!board.hasChildNodes() || JSON.stringify(state) !== JSON.stringify(result))) {
+      state = result;
+      people = state.people;
       render();
     }
     if (notice.dataset.loadError) {
@@ -195,7 +239,7 @@ async function refresh() {
 }
 
 refresh();
-if (tv) setInterval(refresh, 5000);
+if (tv) setInterval(() => { updateTimers(); refresh(); }, 1000);
 else {
   window.addEventListener('focus', refresh);
   const retry = setInterval(() => {
@@ -209,4 +253,175 @@ if (tv && 'serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(error => {
     console.warn('Service worker registration failed:', error);
   });
+}
+
+function actionButton(label, key, onClick) {
+  const item = button(label, key);
+  item.onclick = onClick;
+  return item;
+}
+
+function removeButton(label, question, data) {
+  const item = actionButton(label, 'remove-' + (data.taskId || data.presetId || data.personId), () => {
+    if (window.confirm(question)) write(data, 'הפריט הוסר');
+  });
+  item.className = 'remove';
+  return item;
+}
+
+function renderPresets() {
+  const panel = element('section', undefined, 'panel settings');
+  panel.append(element('h2', 'כפתורי הוספה מהירה'));
+  panel.append(addForm('שם המשימה', 'יצירת כפתור', 'preset-title', 150,
+    title => write({ action: 'preset', title }, 'הכפתור נוצר', 'preset-title')));
+  const items = element('ul', undefined, 'tasks');
+  for (const preset of state.presets) {
+    const row = element('li');
+    row.append(element('span', preset.title), removeButton('הסרת כפתור',
+      'להסיר את הכפתור ״' + preset.title + '״?', { action: 'removePreset', presetId: preset.id }));
+    items.append(row);
+  }
+  panel.append(items);
+  return panel;
+}
+
+function renderCycles() {
+  const panel = element('section', undefined, 'panel settings');
+  panel.append(element('h2', 'משימות בתורנות'));
+  if (people.length >= 2) {
+    const form = element('form', undefined, 'cycle-form');
+    const titleLabel = element('label', 'שם המשימה');
+    const title = element('input');
+    title.required = true;
+    title.maxLength = 150;
+    titleLabel.append(title);
+    const timeLabel = element('label', 'המתנה בין תורות בדקות');
+    const time = element('input');
+    Object.assign(time, { type: 'number', min: '1', max: '525600', step: '1', required: true, value: '30' });
+    timeLabel.append(time);
+    const lineup = element('fieldset');
+    lineup.append(element('legend', 'בחרו משתתפים לפי סדר התורנות'));
+    const sequence = [];
+    for (const person of people) {
+      const pick = element('label', undefined, 'choice');
+      const checkbox = element('input');
+      checkbox.type = 'checkbox';
+      const order = element('span');
+      pick.append(checkbox, element('span', person.name), order);
+      checkbox.onchange = () => {
+        if (checkbox.checked) sequence.push({ id: person.id, order });
+        else sequence.splice(sequence.findIndex(entry => entry.id === person.id), 1);
+        order.textContent = '';
+        sequence.forEach((entry, index) => { entry.order.textContent = String(index + 1); });
+      };
+      lineup.append(pick);
+    }
+    form.append(titleLabel, timeLabel, lineup, element('button', 'יצירת תורנות'));
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (sequence.length < 2) {
+        notice.textContent = 'בחרו לפחות שני משתתפים.';
+        return;
+      }
+      write({ action: 'cycle', title: title.value, minutes: Number(time.value),
+        participants: sequence.map(entry => entry.id) }, 'התורנות נוצרה');
+    };
+    panel.append(form);
+  } else {
+    panel.append(element('p', 'הוסיפו לפחות שני משתתפים כדי ליצור תורנות.', 'muted'));
+  }
+  const items = element('ul', undefined, 'tasks');
+  for (const cycle of state.cycles) {
+    const row = element('li');
+    const details = element('div');
+    const names = cycle.participants.map(id => people.find(person => person.id === id)?.name);
+    details.append(element('strong', cycle.title),
+      element('p', names.join(' ← '), 'muted'),
+      element('p', 'בתור: ' + names[cycle.turn] + ' · ' + cycle.minutes + ' דקות בין תורות'));
+    if (cycle.readyAt > Date.now()) details.append(element('p', 'התור מתחיל ב־' +
+      new Intl.DateTimeFormat('he-IL', { dateStyle: 'short', timeStyle: 'short' }).format(cycle.readyAt)));
+    row.append(details, removeButton('הסרת תורנות', 'להפסיק את התורנות ״' + cycle.title + '״?',
+      { action: 'removeCycle', taskId: cycle.id }));
+    items.append(row);
+  }
+  panel.append(items);
+  return panel;
+}
+
+function renderScores() {
+  const leaders = people.map(person => ({ id: person.id, name: person.name, total: 0, tasks: [] }));
+  for (const score of state.scores) {
+    const current = leaders.find(person => person.id === score.id);
+    if (current) Object.assign(current, score);
+    else leaders.push(score);
+  }
+  const panels = element('div', undefined, 'cards scores');
+  const countFor = (person, title) => person.tasks.find(task => task.title === title)?.count || 0;
+  function ranking(title, count) {
+    const panel = element('section', undefined, 'panel settings');
+    panel.append(element('h2', title));
+    const list = element('ol', undefined, 'ranking');
+    for (const person of [...leaders].sort((a, b) => count(b) - count(a) || a.name.localeCompare(b.name, 'he'))) {
+      list.append(element('li', person.name + ' · ' + count(person)));
+    }
+    if (!leaders.length) panel.append(element('p', 'אין עדיין משתתפים.', 'muted'));
+    panel.append(list);
+    panels.append(panel);
+  }
+  ranking('סך כל המשימות', person => person.total);
+  for (const preset of state.presets) ranking(preset.title, person => countFor(person, preset.title));
+  board.append(panels);
+  const breakdown = element('div', undefined, 'cards');
+  for (const person of leaders) {
+    const panel = element('section', undefined, 'panel settings');
+    panel.append(element('h2', person.name));
+    const list = element('ul', undefined, 'tasks');
+    for (const task of [...person.tasks].sort((a, b) => b.count - a.count)) {
+      list.append(element('li', task.title + ' · ' + task.count));
+    }
+    if (!person.tasks.length) panel.append(element('p', 'עדיין אין משימות שבוצעו.', 'muted'));
+    panel.append(list);
+    breakdown.append(panel);
+  }
+  board.append(breakdown);
+}
+
+function syncAlarm(currentKey) {
+  const alarm = state.alarms[0];
+  if (!alarm) {
+    alarmAudio.pause();
+    alarmKey = undefined;
+    return false;
+  }
+  const key = alarm.id + ':' + alarm.round;
+  if (!alarmKey) previousFocus = currentKey;
+  if (alarmKey !== key) {
+    alarmKey = key;
+    alarmAudio.currentTime = 0;
+    alarmAudio.play().catch(() => {});
+  }
+  const overlay = element('aside', undefined, 'alarm');
+  overlay.setAttribute('role', 'alertdialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'הגיע תורך');
+  const panel = element('div', undefined, 'panel');
+  panel.append(element('h2', alarm.name + ', הגיע תורך'), element('p', alarm.title));
+  const stop = actionButton('אישור והשתקת הצלצול', 'alarm', () => {
+    alarmAudio.pause();
+    write({ action: 'acknowledge', taskId: alarm.id, round: alarm.round }, '', previousFocus)
+      .then(() => { if (state.alarms[0]?.id === alarm.id) alarmAudio.play().catch(() => {}); });
+  });
+  panel.append(stop);
+  overlay.append(panel);
+  board.append(overlay);
+  stop.focus();
+  return true;
+}
+
+function updateTimers() {
+  for (const item of board.querySelectorAll('[data-ready-at]')) {
+    const seconds = Math.max(0, Math.ceil((Number(item.dataset.readyAt) - Date.now()) / 1000));
+    const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+    item.textContent = parts.map(part => String(part).padStart(2, '0')).join(':');
+  }
 }

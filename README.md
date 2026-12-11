@@ -1,6 +1,6 @@
 # לוח משימות משפחתי
 
-A Hebrew, right-to-left family task board. The parent site creates names and assigns tasks. The TV site lists every name and their remaining tasks. Select a name and press OK on a task to mark it complete. Use the remote's directional buttons to move focus and the on-screen ״חזרה ללוח״ button to return. The TV refreshes every five seconds.
+A Hebrew, right-to-left family task board. The parent site creates names and assigns tasks. The TV site lists every name and their remaining tasks. Select a name and press OK on a task to mark it complete. Use the remote's directional buttons to move focus and the on-screen ״חזרה ללוח״ button to return. The TV refreshes every second.
 
 ## Run from a GitHub checkout
 
@@ -40,3 +40,11 @@ Back up `tasks.json` in the data directory. It contains names, tasks, and comple
 ## Install the TV dashboard
 
 Open https://amazontv.gamebywacht.site on a browser that supports installing web apps and use its install option. The install option depends on the browser and device. The TV dashboard remains usable as a regular website with the remote. The web app requires HTTPS in production. Without a connection, it shows a retry page. Names and tasks are fetched live, and completing a task requires a connection to the server.
+
+## Quick add, rotations, and scores
+
+Create reusable task buttons in the parent dashboard. Each button adds one copy of its task to the chosen person. The parent dashboard also lets you remove tasks, people, quick-add buttons, and whole rotations.
+
+For a rotation, select at least two participants in the order in which they should take their turns. The first turn is available immediately. Marking a turn complete starts the waiting period. When it ends, the next turn appears and the open TV dashboard shows an alert. Select the acknowledgment button with the remote to stop the alarm. The updated Fire TV APK allows the sound to start automatically while the dashboard is open. Browser audio settings may prevent automatic sound in Silk or an installed PWA.
+
+The scores view shows overall rankings, a leaderboard for each quick-add title, and a per-person count for every completed task title. Completed rotations count toward the total. Removing a person or a task preserves recorded completions. The first run with existing data counts any tasks still marked as completed.

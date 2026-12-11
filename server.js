@@ -1,7 +1,9 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
-const { randomUUID, timingSafeEqual, createHash } = require('node:crypto');
+const { timingSafeEqual, createHash } = require('node:crypto');
+
+const { openStore, snapshot, change } = require('./task-state');
 
 const port = Number(process.env.PORT || 3000);
 const directory = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
@@ -16,14 +18,14 @@ const views = {
 };
 
 fs.mkdirSync(directory, { recursive: true });
-let people = fs.existsSync(database) ? JSON.parse(fs.readFileSync(database, 'utf8')) : [];
-if (!Array.isArray(people)) throw new Error('Invalid task database');
+let store = openStore(fs.existsSync(database) ? JSON.parse(fs.readFileSync(database, 'utf8')) : []);
 
 const assets = new Map([
   ['/app.js', ['application/javascript', fs.readFileSync(path.join(__dirname, 'public/app.js'))]],
   ['/style.css', ['text/css', fs.readFileSync(path.join(__dirname, 'public/style.css'))]],
 ]);
 const tvAssets = new Map([
+  ['/alarm.wav', ['audio/wav', fs.readFileSync(path.join(__dirname, 'public/alarm.wav'))]],
   ['/manifest.webmanifest', ['application/manifest+json', fs.readFileSync(path.join(__dirname, 'public/manifest.webmanifest'))]],
   ['/sw.js', ['application/javascript', fs.readFileSync(path.join(__dirname, 'public/sw.js'))]],
   ['/offline.html', ['text/html', fs.readFileSync(path.join(__dirname, 'public/offline.html'))]],
@@ -34,7 +36,7 @@ const page = fs.readFileSync(path.join(__dirname, 'public/index.html'), 'utf8');
 
 function send(res, status, type, body) {
   res.writeHead(status, {
-    'Content-Type': type.startsWith('image/') ? type : type + '; charset=utf-8',
+    'Content-Type': (type.startsWith('image/') || type.startsWith('audio/')) ? type : type + '; charset=utf-8',
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
@@ -61,15 +63,11 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-function validText(value, max) {
-  return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max;
-}
-
 function save(next) {
   const temporary = database + '.tmp';
   fs.writeFileSync(temporary, JSON.stringify(next), { mode: 0o600 });
   fs.renameSync(temporary, database);
-  people = next;
+  store = next;
 }
 
 async function handle(req, res) {
@@ -103,7 +101,7 @@ async function handle(req, res) {
           ? '<meta name="theme-color" content="#0c1223"><link rel="manifest" href="manifest.webmanifest">'
           : ''));
     }
-    if (route === '/api') return json(res, 200, people);
+    if (route === '/api') return json(res, 200, snapshot(store, view));
     if (assets.has(route)) return send(res, 200, ...assets.get(route));
   }
 
@@ -120,24 +118,11 @@ async function handle(req, res) {
   }
   if (!body || typeof body !== 'object') return json(res, 400, { error: 'בקשה לא תקינה' });
 
-  const next = structuredClone(people);
-  const person = next.find(item => item.id === body.personId);
-
-  if (view === 'parents' && body.action === 'person' && validText(body.name, 50)) {
-    const name = body.name.trim();
-    if (next.some(item => item.name === name)) return json(res, 409, { error: 'השם כבר קיים בלוח' });
-    next.push({ id: randomUUID(), name, tasks: [] });
-  } else if (view === 'parents' && body.action === 'task' && person && validText(body.title, 150)) {
-    person.tasks.push({ id: randomUUID(), title: body.title.trim(), done: false });
-  } else if (view === 'tv' && body.action === 'complete') {
-    const task = person?.tasks.find(item => item.id === body.taskId);
-    if (!task) return json(res, 404, { error: 'המשימה לא נמצאה' });
-    task.done = true;
-  } else {
-    return json(res, 400, { error: 'לא ניתן לבצע את הפעולה' });
-  }
+  const next = structuredClone(store);
+  const error = change(next, view, body);
+  if (error) return json(res, error[0], { error: error[1] });
   save(next);
-  return json(res, 200, people);
+  return json(res, 200, snapshot(store, view));
 }
 
 http.createServer((req, res) => {

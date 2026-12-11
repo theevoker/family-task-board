@@ -82,3 +82,23 @@ kbd:last-of-type { margin-inline-start: 1em; }
   .tv th, .tv td { padding: .6rem; }
   .tv .task-action { display: none; }
 }
+
+.tv header { display: none; }
+.tv main { padding-top: 1.25rem; }
+.tv #notice:empty { display: none; }
+.settings { padding: 1.25rem; margin-top: 1rem; }
+#content > button { margin-bottom: .8rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
+.remove { background: #322537; color: #ffd2df; font-size: .9rem; flex-shrink: 0; }
+.tasks li { align-items: center; }
+.cycle-form fieldset { flex-basis: 100%; border: 1px solid var(--border); border-radius: .6rem; }
+.choice { display: inline-flex; align-items: center; gap: .45rem; margin: .35rem; }
+.choice input { width: 1.1rem; min-height: auto; }
+.choice span:last-child { color: var(--accent); }
+.ranking li { margin-bottom: .4rem; }
+.alarm { position: fixed; z-index: 1; inset: 0; background: rgba(8, 13, 25, .91); display: grid; place-items: center; padding: 6vw; }
+.alarm .panel { padding: 2rem; text-align: center; min-width: min(75vw, 24rem); }
+.alarm p { overflow-wrap: anywhere; }
+.tv-timers { list-style: none; padding: 0; color: var(--muted); }
+.tv-timers li { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0; }
+.tv-timers time { font-variant-numeric: tabular-nums; direction: ltr; }
