@@ -262,11 +262,26 @@ function actionButton(label, key, onClick) {
 }
 
 function removeButton(label, question, data) {
-  const item = actionButton(label, 'remove-' + (data.taskId || data.presetId || data.personId), () => {
-    if (window.confirm(question)) write(data, 'הפריט הוסר');
+  const key = 'remove-' + (data.taskId || data.presetId || data.personId);
+  const group = element('span', undefined, 'remove-control');
+  const remove = actionButton(label, key, () => {
+    remove.hidden = true;
+    confirmation.hidden = false;
+    cancel.focus();
   });
-  item.className = 'remove';
-  return item;
+  remove.className = 'remove';
+  const confirmation = element('span', undefined, 'remove-confirmation');
+  confirmation.hidden = true;
+  const cancel = actionButton('ביטול', key + '-cancel', () => {
+    confirmation.hidden = true;
+    remove.hidden = false;
+    remove.focus();
+  });
+  const confirm = actionButton('אישור הסרה', key + '-confirm', () => write(data, 'הפריט הוסר'));
+  confirm.className = 'remove';
+  confirmation.append(element('span', question), cancel, confirm);
+  group.append(remove, confirmation);
+  return group;
 }
 
 function renderPresets() {

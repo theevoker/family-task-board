@@ -102,3 +102,9 @@ kbd:last-of-type { margin-inline-start: 1em; }
 .tv-timers { list-style: none; padding: 0; color: var(--muted); }
 .tv-timers li { display: flex; justify-content: space-between; gap: 1rem; padding: .45rem 0; }
 .tv-timers time { font-variant-numeric: tabular-nums; direction: ltr; }
+
+.parents .tasks li { flex-wrap: wrap; }
+.remove-control { display: inline-block; max-width: 100%; }
+.remove-confirmation { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.remove-confirmation[hidden] { display: none; }
+.remove-confirmation span { flex-basis: 100%; overflow-wrap: anywhere; }
